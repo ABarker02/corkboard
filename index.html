@@ -69,9 +69,13 @@ box-shadow:0 2px 4px #0003;clip-path:polygon(2% 0,15% 6%,30% 0,48% 5%,66% 0,82% 
 /* ---- string ---- */
 #strings{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:6}
 #pins{z-index:7}#ink{z-index:8}#labels{z-index:9}
-.str{stroke:#c21f1f;stroke-width:3.2;fill:none;stroke-linecap:round;filter:drop-shadow(1px 3px 1.5px #0007)}
-.str2{stroke:#ff8a80;stroke-width:1;fill:none;opacity:.55;pointer-events:none}
-.str.sel{stroke:#4ea1ff;opacity:1}
+.str{stroke-width:3.8;fill:none;stroke-linecap:round;filter:drop-shadow(1px 3px 1.6px #0008)}
+.twist{stroke-width:3.8;fill:none;stroke-dasharray:2.2 2.6;stroke-linecap:butt;opacity:.55;pointer-events:none}
+.shine{stroke-width:1.1;fill:none;stroke-dasharray:1.4 3.4;stroke-dashoffset:1;opacity:.75;pointer-events:none}
+.glow{stroke:#4ea1ff;stroke-width:9;fill:none;opacity:.55;stroke-linecap:round;pointer-events:none}
+.tswatch{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.tswatch i{width:26px;height:26px;border-radius:50%;cursor:pointer;border:3px solid #fff;box-shadow:0 0 0 1px #0003;display:block}
+.tswatch i.on{box-shadow:0 0 0 2px #2b2118}
 .hit{stroke:transparent;stroke-width:16;fill:none;cursor:pointer;pointer-events:stroke}
 .temp{stroke:#c21f1f;stroke-width:3;stroke-dasharray:7 6;fill:none}
 #pins{position:absolute;left:0;top:0;pointer-events:none}
@@ -328,7 +332,8 @@ function toMarkdown(b,s){
   if(b.links.length){
     L.push("## Connections");
     const nm=id=>{const c=b.cards.find(x=>x.id===id);return c?(c.title||"(untitled)"):"?";};
-    b.links.forEach(l=>L.push(`- ${nm(l.from)} → ${nm(l.to)}${l.label?` (${l.label})`:""}`));
+    const cname=c=>(THREADS.find(t=>t[0]===c)||[0,""])[1];
+    b.links.forEach(l=>L.push(`- ${nm(l.from)} → ${nm(l.to)}${l.label?` (${l.label})`:""}${l.color&&l.color!==THREADS[0][0]?` [${cname(l.color)||l.color} thread]`:""}`));
     L.push("");
   }
   return L.join("\n");
@@ -355,7 +360,7 @@ Card fields:
 - src (images): "images/<file>" or an https URL
 - x, y, w, h: position and size. Leave x and y OUT for new cards and the app places them in an inbox column for the user to arrange.
 
-Link (red thread) fields: { "id", "from": cardId, "to": cardId, "label": "supports" }. Optional "fa"/"ta": {x,y} pin positions inside each card; leave them out and the thread uses each card's top pin.
+Link (red thread) fields: { "id", "from": cardId, "to": cardId, "label": "supports" }. Optional "color": "#rrggbb" (thread colour, often used to show the type of connection). Optional "fa"/"ta": {x,y} pin positions inside each card; leave them out and the thread uses each card's top pin.
 
 ## New boards
 Create boards/<new-name>.json (lowercase, dashes) with the structure above. It appears in the app's board list automatically.
@@ -441,7 +446,13 @@ function drawInk(temp){
   if(temp)h+=`<path class="${temp.hl?"hl":""}" d="${smoothPath(temp.pts,0,0)}" stroke="${esc(temp.color)}" stroke-width="${temp.size}" stroke-opacity="${temp.hl?.4:1}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   svg.innerHTML=h;
 }
-function strPath(a,b){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);const sag=Math.min(28,d*.035);const mx=(a.x+b.x)/2,my=(a.y+b.y)/2+sag;
+const THREADS=[["#c21f1f","Red"],["#1f5fd6","Blue"],["#2e8b3a","Green"],["#e0a800","Yellow"],["#7b3fc4","Purple"],["#e8742a","Orange"],["#222222","Black"],["#f1efe9","White"]];
+let threadColor=THREADS[0][0];
+function shade(hex,amt){const n=parseInt(String(hex).replace("#",""),16);if(isNaN(n))return hex;let r=n>>16&255,g=n>>8&255,b=n&255;
+  const f=v=>Math.max(0,Math.min(255,Math.round(amt<0?v*(1+amt):v+(255-v)*amt)));return "#"+[f(r),f(g),f(b)].map(v=>v.toString(16).padStart(2,"0")).join("");}
+const safeCol=c=>/^#[0-9a-f]{6}$/i.test(c||"")?c:THREADS[0][0];
+// string hangs: the control point drops with distance, so long threads droop more
+function strPath(a,b){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);const sag=Math.min(130,d*.16)*(0.35+0.65*Math.abs(dx)/(d||1));const mx=(a.x+b.x)/2,my=(a.y+b.y)/2+sag;
   const at=t=>({x:(1-t)*(1-t)*a.x+2*(1-t)*t*mx+t*t*b.x,y:(1-t)*(1-t)*a.y+2*(1-t)*t*my+t*t*b.y});
   return {d:`M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`,at};}
 // find a spot along the string where its label won't cover a card
@@ -460,12 +471,13 @@ function drawStrings(temp){
   for(const l of board.links){
     const a=card(l.from),b=card(l.to);if(!a||!b)continue;
     const pa=endPt(a,l.fa),pb=endPt(b,l.ta);const p=strPath(pa,pb);const s=selLink===l.id;
-    h+=`<path class="str${s?" sel":""}" d="${p.d}"/><path class="str2" d="${p.d}"/><path class="hit" data-link="${l.id}" d="${p.d}"/>`;
+    const col=safeCol(l.color);
+    h+=`${s?`<path class="glow" d="${p.d}"/>`:""}<path class="str" style="stroke:${col}" d="${p.d}"/><path class="twist" style="stroke:${shade(col,-.55)}" d="${p.d}"/><path class="shine" style="stroke:${shade(col,.55)}" d="${p.d}"/><path class="hit" data-link="${l.id}" d="${p.d}"/>`;
     if(l.fa)ph+=`<i class="tpin" style="left:${pa.x}px;top:${pa.y}px"></i>`;
     if(l.ta)ph+=`<i class="tpin" style="left:${pb.x}px;top:${pb.y}px"></i>`;
-    if(l.label){const q=labelSpot(p,l.label,rects);if(q)lh+=`<div class="slabel" style="left:${q.x}px;top:${q.y}px">${esc(l.label)}</div>`;}
+    if(l.label){const q=labelSpot(p,l.label,rects);if(q){const lc=safeCol(l.color),light=/#(e0a800|f1efe9)/i.test(lc);lh+=`<div class="slabel" style="left:${q.x}px;top:${q.y}px;background:${shade(lc,light?0:-.25)};color:${light?"#2b2118":"#fff"}">${esc(l.label)}</div>`;}}
   }
-  if(temp){h+=`<path class="temp" d="M${temp.a.x},${temp.a.y} L${temp.b.x},${temp.b.y}"/>`;if(temp.pinA)ph+=`<i class="tpin" style="left:${temp.a.x}px;top:${temp.a.y}px"></i>`;}
+  if(temp){h+=`<path class="temp" style="stroke:${safeCol(threadColor)}" d="M${temp.a.x},${temp.a.y} L${temp.b.x},${temp.b.y}"/>`;if(temp.pinA)ph+=`<i class="tpin" style="left:${temp.a.x}px;top:${temp.a.y}px"></i>`;}
   svg.innerHTML=h;
   const pins=$("#pins");if(pins)pins.innerHTML=ph;
   const lab=$("#labels");if(lab)lab.innerHTML=lh;
@@ -669,7 +681,7 @@ window.addEventListener("pointerup",e=>{
     const t=document.elementFromPoint(e.clientX,e.clientY);const el=t&&t.closest(".card");
     if(el&&el.dataset.id!==d.from.id){
       const to=card(el.dataset.id),w=toWorld(e.clientX,e.clientY);pushUndo();
-      const l={id:uid("l"),from:d.from.id,to:to.id,label:""};
+      const l={id:uid("l"),from:d.from.id,to:to.id,label:"",color:threadColor};
       if(d.fa){l.fa=d.fa;l.ta={x:Math.round(w.x-to.x),y:Math.round(w.y-to.y)};}
       board.links.push(l);selIds=new Set();selLink=l.id;markSel();showPanel();scheduleSave();
     } else drawStrings();
@@ -769,9 +781,12 @@ function showPanel(){
     const a=card(l.from),b=card(l.to);
     panel.innerHTML=`<h3>String</h3><div style="font-size:13px">${esc(a&&a.title||"(untitled)")} → ${esc(b&&b.title||"(untitled)")}</div>
       <label>Label</label><input data-f="label" value="${esc(l.label)}" placeholder="supports, contradicts, then…">
+      <label>Colour</label><div class="tswatch">${THREADS.map(([c,n])=>`<i data-col="${c}" title="${n}" style="background:${c}" class="${safeCol(l.color)===c?"on":""}"></i>`).join("")}</div>
+      <div style="font-size:11px;opacity:.6;margin-top:4px">New threads use the last colour you picked.</div>
       <div class="row"><button id="pSwap">Reverse</button><button class="danger" id="pDel">Delete string</button></div>`;
     panel.style.display="block";
     panel.querySelector("[data-f=label]").addEventListener("input",ev=>{once();l.label=ev.target.value;drawStrings();scheduleSave();});
+    panel.querySelectorAll(".tswatch i").forEach(i=>i.onclick=()=>{pushUndo();l.color=i.dataset.col;threadColor=i.dataset.col;try{localStorage.setItem("cb:thread",threadColor);}catch(e){}drawStrings();scheduleSave();showPanel();});
     $("#pSwap").onclick=()=>{pushUndo();[l.from,l.to]=[l.to,l.from];drawStrings();scheduleSave();showPanel();};
     $("#pDel").onclick=deleteSel;return;
   }
@@ -947,6 +962,7 @@ setInterval(async()=>{
 // ---------- start ----------
 (async()=>{
   renderLegend();setTool("select");
+  try{const tc=localStorage.getItem("cb:thread");if(tc)threadColor=safeCol(tc);}catch(e){}
   if(localStorage.getItem("cb:side")!=="0")toggleSide(true);
   if(localStorage.getItem("cb:nohelp"))$("#help").style.display="none";
   if(!("showDirectoryPicker" in window))$("#bFolder").title="Needs Chrome or Edge";
