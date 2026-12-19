@@ -8,6 +8,7 @@ A detective-style corkboard for organizing projects, research and articles: stic
 
 - **Notes** with a handwritten look, in five kinds: idea, source, key point, question and task. Each can have a title, notes, a clickable link, a status and tags.
 - **Thread (C):** drag from anywhere on one card to another; the thread snaps to each card's pin, even if you let go just outside the card, and hangs like real string. Label it ("supports", "contradicts", "then") and pick its colour to show the type of connection; new threads use the last colour you picked.
+- **Fonts:** choose the note style from the top bar: handwritten, quick scribble, neat print, marker, typewriter or clean. Threads fade slightly wherever they cross text so notes stay readable.
 - **Sections:** named areas that group cards and move with what's inside them.
 - **Drawing:** a pen (D), a highlighter (Shift+D) with colour swatches, and an eraser (E).
 - **Images:** upload, paste or drag them in.
