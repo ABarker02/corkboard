@@ -79,6 +79,8 @@ box-shadow:0 2px 4px #0003;clip-path:polygon(2% 0,15% 6%,30% 0,48% 5%,66% 0,82% 
 .hit{stroke:transparent;stroke-width:16;fill:none;cursor:pointer;pointer-events:stroke}
 .temp{stroke:#c21f1f;stroke-width:3;stroke-dasharray:7 6;fill:none}
 #pins{position:absolute;left:0;top:0;pointer-events:none}
+.card.snap{box-shadow:0 0 0 3px #ffb300,0 0 22px 4px #ffb300aa,3px 10px 18px -2px #0006;transform:rotate(0deg)}
+.card.snap .pin{transform:scale(1.35)}
 .tpin{position:absolute;width:17px;height:17px;margin:-9px 0 0 -9px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ffb4a8 0,#e53935 38%,#8e0f0f 88%);box-shadow:1px 4px 4px #0007,inset -1px -1px 2px #0005}
 .tpin::after{content:"";position:absolute;left:4px;top:3px;width:5px;height:4px;border-radius:50%;background:#fffa}
 #ink{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
@@ -283,7 +285,7 @@ function normalize(b){
     c.x=+c.x;c.y=+c.y;
   }
   b.links=b.links.filter(l=>l&&ids.has(l.from)&&ids.has(l.to)&&l.from!==l.to);
-  for(const l of b.links) if(!l.id) l.id=uid("l");
+  for(const l of b.links){if(!l.id) l.id=uid("l");delete l.fa;delete l.ta;}
   return b;
 }
 const card = id => board.cards.find(c=>c.id===id);
@@ -360,7 +362,7 @@ Card fields:
 - src (images): "images/<file>" or an https URL
 - x, y, w, h: position and size. Leave x and y OUT for new cards and the app places them in an inbox column for the user to arrange.
 
-Link (red thread) fields: { "id", "from": cardId, "to": cardId, "label": "supports" }. Optional "color": "#rrggbb" (thread colour, often used to show the type of connection). Optional "fa"/"ta": {x,y} pin positions inside each card; leave them out and the thread uses each card's top pin.
+Link (red thread) fields: { "id", "from": cardId, "to": cardId, "label": "supports" }. Optional "color": "#rrggbb" (thread colour, often used to show the type of connection). Threads always run between the two cards' pins.
 
 ## New boards
 Create boards/<new-name>.json (lowercase, dashes) with the structure above. It appears in the app's board list automatically.
@@ -473,11 +475,9 @@ function drawStrings(temp){
     const pa=endPt(a,l.fa),pb=endPt(b,l.ta);const p=strPath(pa,pb);const s=selLink===l.id;
     const col=safeCol(l.color);
     h+=`${s?`<path class="glow" d="${p.d}"/>`:""}<path class="str" style="stroke:${col}" d="${p.d}"/><path class="twist" style="stroke:${shade(col,-.55)}" d="${p.d}"/><path class="shine" style="stroke:${shade(col,.55)}" d="${p.d}"/><path class="hit" data-link="${l.id}" d="${p.d}"/>`;
-    if(l.fa)ph+=`<i class="tpin" style="left:${pa.x}px;top:${pa.y}px"></i>`;
-    if(l.ta)ph+=`<i class="tpin" style="left:${pb.x}px;top:${pb.y}px"></i>`;
     if(l.label){const q=labelSpot(p,l.label,rects);if(q){const lc=safeCol(l.color),light=/#(e0a800|f1efe9)/i.test(lc);lh+=`<div class="slabel" style="left:${q.x}px;top:${q.y}px;background:${shade(lc,light?0:-.25)};color:${light?"#2b2118":"#fff"}">${esc(l.label)}</div>`;}}
   }
-  if(temp){h+=`<path class="temp" style="stroke:${safeCol(threadColor)}" d="M${temp.a.x},${temp.a.y} L${temp.b.x},${temp.b.y}"/>`;if(temp.pinA)ph+=`<i class="tpin" style="left:${temp.a.x}px;top:${temp.a.y}px"></i>`;}
+  if(temp){h+=`<path class="temp" style="stroke:${safeCol(threadColor)}" d="${strPath(temp.a,temp.b).d}"/>`;}
   svg.innerHTML=h;
   const pins=$("#pins");if(pins)pins.innerHTML=ph;
   const lab=$("#labels");if(lab)lab.innerHTML=lh;
@@ -611,11 +611,11 @@ stage.addEventListener("pointerdown",e=>{
   const el=e.target.closest(".card,.frame"), hit=e.target.closest(".hit");
   if(tool==="note"){if(!el){addAt("idea",w);setTool("select");}e.preventDefault();return;}
   if(tool==="thread"){
-    if(el&&el.classList.contains("card")){const c=card(el.dataset.id);drag={mode:"link",from:c,a:w,fa:{x:Math.round(w.x-c.x),y:Math.round(w.y-c.y)}};document.body.classList.add("dragging");}
+    if(el&&el.classList.contains("card")){const c=card(el.dataset.id);drag={mode:"link",from:c,a:pinPt(c)};document.body.classList.add("dragging");}
     e.preventDefault();return;}
   // select tool
   if(hit){selIds=new Set();selLink=hit.dataset.link;markSel();showPanel();return;}
-  if(pin&&el){const c=card(el.dataset.id);drag={mode:"link",from:c,a:pinPt(c),fa:null};document.body.classList.add("dragging");e.preventDefault();return;}
+  if(pin&&el){const c=card(el.dataset.id);drag={mode:"link",from:c,a:pinPt(c)};document.body.classList.add("dragging");e.preventDefault();return;}
   if(el&&(el.classList.contains("card")||ft||rs)){
     const c=card(el.dataset.id);if(!c)return;
     selLink=null;
@@ -630,6 +630,14 @@ stage.addEventListener("pointerdown",e=>{
   if(!e.shiftKey){selIds=new Set();selLink=null;}
   drag={mode:"marq",sx:w.x,sy:w.y,base:new Set(selIds),cx:e.clientX,cy:e.clientY};markSel();showPanel();
 });
+function snapTarget(w,fromId){
+  const m=28/board.view.z;let best=null,bd=Infinity;
+  for(const c of board.cards){if(c.id===fromId||c.type==="frame"||c.type==="stroke")continue;const r=cardRect(c);
+    const dx=Math.max(r.x-w.x,0,w.x-(r.x+r.w)),dy=Math.max(r.y-w.y,0,w.y-(r.y+r.h)),d=Math.hypot(dx,dy);
+    if(d<=m&&d<bd){bd=d;best=c;}}
+  return best;
+}
+function markSnap(id){world.querySelectorAll(".snap").forEach(x=>x.classList.remove("snap"));if(id){const el=elOf(id);if(el)el.classList.add("snap");}}
 function eraseAt(w){
   const tol=10/board.view.z;let hitAny=false;
   board.cards=board.cards.filter(c=>{
@@ -644,7 +652,7 @@ window.addEventListener("pointermove",e=>{
   const w=toWorld(e.clientX,e.clientY);
   if(drag.mode==="ink"){const L=drag.pts[drag.pts.length-1];if(Math.hypot(w.x-L[0],w.y-L[1])>1.5/board.view.z){drag.pts.push([w.x,w.y]);drawInk(drag);}return;}
   if(drag.mode==="erase"){eraseAt(w);return;}
-  if(drag.mode==="link"){drawStrings({a:drag.a,b:w,pinA:!!drag.fa});return;}
+  if(drag.mode==="link"){const t=snapTarget(w,drag.from.id);drag.to=t;markSnap(t&&t.id);drawStrings({a:drag.a,b:t?pinPt(t):w});return;}
   if(drag.mode==="marq"){
     const x=Math.min(drag.sx,w.x),y=Math.min(drag.sy,w.y),X=Math.max(drag.sx,w.x),Y=Math.max(drag.sy,w.y);
     const m=$("#marq"),sr=stage.getBoundingClientRect();m.style.display="block";
@@ -678,11 +686,11 @@ window.addEventListener("pointerup",e=>{
   }
   if(d.mode==="erase"){if(!d.n)undoStack.pop();else scheduleSave();return;}
   if(d.mode==="link"){
-    const t=document.elementFromPoint(e.clientX,e.clientY);const el=t&&t.closest(".card");
-    if(el&&el.dataset.id!==d.from.id){
-      const to=card(el.dataset.id),w=toWorld(e.clientX,e.clientY);pushUndo();
+    markSnap(null);
+    const to=snapTarget(toWorld(e.clientX,e.clientY),d.from.id);
+    if(to){
+      pushUndo();
       const l={id:uid("l"),from:d.from.id,to:to.id,label:"",color:threadColor};
-      if(d.fa){l.fa=d.fa;l.ta={x:Math.round(w.x-to.x),y:Math.round(w.y-to.y)};}
       board.links.push(l);selIds=new Set();selLink=l.id;markSel();showPanel();scheduleSave();
     } else drawStrings();
     return;

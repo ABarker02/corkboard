@@ -7,7 +7,7 @@ A detective-style corkboard for organizing projects, research and articles: stic
 ## What it does
 
 - **Notes** with a handwritten look, in five kinds: idea, source, key point, question and task. Each can have a title, notes, a clickable link, a status and tags.
-- **Thread (C):** drag from one card to another. Pushpins go exactly where you start and end, and the thread hangs like real string. Label it ("supports", "contradicts", "then") and pick its colour to show the type of connection; new threads use the last colour you picked.
+- **Thread (C):** drag from anywhere on one card to another; the thread snaps to each card's pin, even if you let go just outside the card, and hangs like real string. Label it ("supports", "contradicts", "then") and pick its colour to show the type of connection; new threads use the last colour you picked.
 - **Sections:** named areas that group cards and move with what's inside them.
 - **Drawing:** a pen (D), a highlighter (Shift+D) with colour swatches, and an eraser (E).
 - **Images:** upload, paste or drag them in.
